@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>차량 현황 - FIS 차량예약</title>
+  <link rel="stylesheet" href="../css/main.css">
+  <link rel="stylesheet" href="../css/dashboard.css">
+</head>
+<body>
+
+<!-- Header -->
+<header class="header">
+  <span class="header-logo">🚗 FIS 차량예약</span>
+  <div class="dashboard-controls" style="background:none;border:none;padding:0;flex:1;">
+    <select id="centerSelect" class="input center-select"></select>
+  </div>
+  <div class="header-spacer"></div>
+  <span class="header-user" id="userEmail"></span>
+  <a href="my-reservations.html" class="btn btn-secondary btn-sm">내 예약</a>
+  <a href="#" id="adminLink" class="btn btn-secondary btn-sm hidden">관리자</a>
+  <button id="logoutBtn" class="btn btn-secondary btn-sm">로그아웃</button>
+</header>
+
+<!-- Date navigator -->
+<div class="date-nav">
+  <button class="date-nav-btn" id="prevDay">&#8592;</button>
+  <span class="date-display" id="dateDisplay"></span>
+  <button class="date-nav-btn" id="nextDay">&#8594;</button>
+  <button class="today-btn" id="todayBtn">오늘</button>
+</div>
+
+<!-- Timeslot grid -->
+<div class="timeslot-wrap" id="gridWrap">
+  <div class="loading">로딩 중...</div>
+</div>
+
+<!-- Legend -->
+<div class="legend">
+  <div class="legend-item"><div class="legend-box lb-available"></div> 예약 가능</div>
+  <div class="legend-item"><div class="legend-box lb-booked"></div> 예약됨</div>
+  <div class="legend-item"><div class="legend-box lb-mine"></div> 내 예약</div>
+  <div class="legend-item"><div class="legend-box lb-past"></div> 지난 시간</div>
+</div>
+
+<script type="module">
+  import { requireAuth } from '../js/router.js';
+  import { logout } from '../js/auth.js';
+  import { getAllCenters, getVehiclesByCenter } from '../js/vehicle.js';
+  import { getReservationsByCenterDate } from '../js/reservation.js';
+  import { computeSlotStatuses, formatHour } from '../js/timeslot.js';
+  import { showToast, todayStr, addDays, formatDate } from '../js/ui.js';
+
+  const { user, profile } = await requireAuth();
+  document.getElementById('userEmail').textContent = profile.displayName || user.email;
+  if (profile.role === 'admin') {
+    document.getElementById('adminLink').classList.remove('hidden');
+    document.getElementById('adminLink').href = 'admin/index.html';
+  }
+  document.getElementById('logoutBtn').addEventListener('click', async () => {
+    await logout(); location.href = 'login.html';
+  });
+
+  let currentDate = todayStr();
+  let currentCenterId = '';
+  let centers = [];
+
+  // 센터 목록 로드
+  centers = await getAllCenters();
+  const centerSelect = document.getElementById('centerSelect');
+  centers.forEach(c => {
+    const opt = document.createElement('option');
+    opt.value = c.id;
+    opt.textContent = c.name + ' 센터';
+    centerSelect.appendChild(opt);
+  });
+  if (centers.length) {
+    currentCenterId = centers[0].id;
+    centerSelect.value = currentCenterId;
+  }
+  centerSelect.addEventListener('change', () => {
+    currentCenterId = centerSelect.value;
+    renderGrid();
+  });
+
+  // 날짜 네비게이터
+  function updateDateDisplay() {
+    document.getElementById('dateDisplay').textContent = formatDate(currentDate);
+  }
+  document.getElementById('prevDay').addEventListener('click', () => {
+    currentDate = addDays(currentDate, -1);
+    updateDateDisplay(); renderGrid();
+  });
+  document.getElementById('nextDay').addEventListener('click', () => {
+    currentDate = addDays(currentDate, 1);
+    updateDateDisplay(); renderGrid();
+  });
+  document.getElementById('todayBtn').addEventListener('click', () => {
+    currentDate = todayStr();
+    updateDateDisplay(); renderGrid();
+  });
+  updateDateDisplay();
+
+  // 그리드 렌더링
+  async function renderGrid() {
+    const wrap = document.getElementById('gridWrap');
+    wrap.innerHTML = '<div class="loading">로딩 중...</div>';
+
+    if (!currentCenterId) {
+      wrap.innerHTML = '<div class="no-vehicles">센터를 선택하세요.</div>';
+      return;
+    }
+
+    const [vehicles, reservations] = await Promise.all([
+      getVehiclesByCenter(currentCenterId),
+      getReservationsByCenterDate(currentCenterId, currentDate)
+    ]);
+
+    if (!vehicles.length) {
+      wrap.innerHTML = '<div class="no-vehicles"><p>등록된 차량이 없습니다.</p><p class="text-sm text-gray mt-2">관리자에게 차량 등록을 요청하세요.</p></div>';
+      return;
+    }
+
+    const grid = document.createElement('div');
+    grid.className = 'timeslot-grid';
+
+    // 헤더 행
+    const head = document.createElement('div');
+    head.className = 'grid-head';
+    const colLabel = document.createElement('div');
+    colLabel.className = 'vehicle-col-label';
+    colLabel.textContent = '차량';
+    head.appendChild(colLabel);
+    const hoursRow = document.createElement('div');
+    hoursRow.className = 'hours-labels';
+    for (let h = 0; h < 24; h++) {
+      const lbl = document.createElement('div');
+      lbl.className = 'hour-label-cell';
+      lbl.textContent = String(h).padStart(2, '0');
+      hoursRow.appendChild(lbl);
+    }
+    head.appendChild(hoursRow);
+    grid.appendChild(head);
+
+    // 차량별 행
+    for (const v of vehicles) {
+      const vReservations = reservations.filter(r => r.vehicleId === v.id);
+      const statuses = computeSlotStatuses(vReservations, user.uid, currentDate);
+
+      const row = document.createElement('div');
+      row.className = 'vehicle-row';
+      if (v.status !== 'active') row.classList.add('vehicle-status-inactive');
+
+      const meta = document.createElement('div');
+      meta.className = 'vehicle-meta';
+      meta.innerHTML = `
+        <div class="vehicle-plate">${v.plateNumber || '(번호판 미등록)'}</div>
+        <div class="vehicle-type">${v.vehicleType || '차종 미등록'}${v.status !== 'active' ? ' · 비활성' : ''}</div>
+      `;
+      row.appendChild(meta);
+
+      const slotsRow = document.createElement('div');
+      slotsRow.className = 'slots-row';
+
+      for (let h = 0; h < 24; h++) {
+        const s = statuses[h];
+        const cell = document.createElement('div');
+        cell.className = 'slot';
+
+        if (v.status !== 'active') {
+          cell.dataset.status = 'inactive';
+          cell.title = '비활성화된 차량';
+        } else if (typeof s === 'object' && s.type === 'mine') {
+          cell.dataset.status = 'mine';
+          cell.title = `내 예약: ${formatHour(s.startHour)}~${formatHour(s.endHour)} (클릭하면 내 예약으로)`;
+          cell.addEventListener('click', () => { location.href = 'my-reservations.html'; });
+        } else if (s === 'available') {
+          cell.dataset.status = 'available';
+          cell.title = `${formatHour(h)} 예약 가능`;
+          cell.addEventListener('click', () => {
+            const params = new URLSearchParams({
+              vehicleId: v.id,
+              centerId: currentCenterId,
+              date: currentDate,
+              startHour: h
+            });
+            location.href = `reservation.html?${params}`;
+          });
+        } else if (s === 'booked') {
+          cell.dataset.status = 'booked';
+          cell.title = `${formatHour(h)} 예약됨`;
+        } else {
+          cell.dataset.status = 'past';
+          cell.title = `${formatHour(h)} 지난 시간`;
+        }
+        slotsRow.appendChild(cell);
+      }
+      row.appendChild(slotsRow);
+      grid.appendChild(row);
+    }
+
+    wrap.innerHTML = '';
+    wrap.appendChild(grid);
+  }
+
+  await renderGrid();
+</script>
+</body>
+</html>

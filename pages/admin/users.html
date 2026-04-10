@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>직원 관리 - FIS 차량예약</title>
+  <link rel="stylesheet" href="../../css/main.css">
+  <link rel="stylesheet" href="../../css/admin.css">
+</head>
+<body>
+<div class="admin-layout">
+  <nav class="sidebar">
+    <div class="sidebar-header"><h2>🚗 FIS 차량예약</h2><span>관리자</span></div>
+    <ul class="sidebar-nav">
+      <li><a href="index.html">📊 <span>대시보드</span></a></li>
+      <li><a href="vehicles.html">🚗 <span>차량 관리</span></a></li>
+      <li><a href="users.html" class="active">👥 <span>직원 관리</span></a></li>
+      <li><a href="seed.html">🌱 <span>초기 데이터</span></a></li>
+    </ul>
+    <div class="sidebar-footer"><a href="../dashboard.html">← 일반 화면으로</a></div>
+  </nav>
+
+  <main class="admin-main">
+    <div class="admin-topbar">
+      <h1>직원 관리</h1>
+      <button id="addUserBtn" class="btn btn-primary btn-sm">+ 직원 계정 생성</button>
+    </div>
+    <div class="admin-content">
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr><th>이메일</th><th>이름</th><th>권한</th><th>가입일</th><th>권한 변경</th></tr>
+          </thead>
+          <tbody id="userTable"><tr><td colspan="5" class="loading">로딩 중...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- 직원 계정 생성 모달 (관리자 B안) -->
+<div class="admin-modal-overlay" id="addUserModal">
+  <div class="admin-modal">
+    <h3>직원 계정 생성</h3>
+    <p class="text-sm text-gray mb-4">관리자가 @fis.kr 직원 계정을 미리 생성합니다.<br>생성된 직원은 이메일 OTP로 바로 로그인 가능합니다.</p>
+    <div class="form-group">
+      <label class="label">직원 이메일</label>
+      <input id="newUserEmail" type="email" class="input" placeholder="employee@fis.kr">
+    </div>
+    <div class="form-group">
+      <label class="label">이름 (선택)</label>
+      <input id="newUserName" type="text" class="input" placeholder="홍길동">
+    </div>
+    <div id="addUserAlert" class="alert"></div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" id="addUserCancel">취소</button>
+      <button class="btn btn-primary" id="addUserSave">계정 생성</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+  import { requireAdmin } from '../../js/router.js';
+  import { createUserByAdmin } from '../../js/auth.js';
+  import { showToast, showModal, setLoading } from '../../js/ui.js';
+  import { db } from '../../js/firebase-config.js';
+  import {
+    collection, getDocs, doc, updateDoc, orderBy, query, serverTimestamp
+  } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+  const { user: adminUser } = await requireAdmin();
+
+  async function loadUsers() {
+    const snap = await getDocs(query(collection(db, 'users'), orderBy('createdAt', 'desc')));
+    const users = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+
+    const tbody = document.getElementById('userTable');
+    if (!users.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="empty-state">등록된 직원이 없습니다.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = users.map(u => `
+      <tr>
+        <td>${u.email}</td>
+        <td>${u.displayName || '-'}</td>
+        <td><span class="badge ${u.role === 'admin' ? 'badge-warning' : 'badge-blue'}">${u.role === 'admin' ? '관리자' : '일반'}</span></td>
+        <td class="text-xs text-gray">${u.createdAt?.toDate ? u.createdAt.toDate().toLocaleDateString('ko') : '-'}</td>
+        <td>
+          ${u.id !== adminUser.uid ? `
+            <select class="input role-select" data-uid="${u.id}" style="max-width:120px;padding:.25rem .5rem;font-size:.8rem;">
+              <option value="user" ${u.role === 'user' ? 'selected' : ''}>일반</option>
+              <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>관리자</option>
+            </select>
+          ` : '<span class="text-xs text-gray">본인</span>'}
+        </td>
+      </tr>
+    `).join('');
+
+    tbody.querySelectorAll('.role-select').forEach(sel => {
+      sel.addEventListener('change', async () => {
+        const uid  = sel.dataset.uid;
+        const role = sel.value;
+        showModal({
+          title: '권한 변경',
+          message: `이 사용자를 '${role === 'admin' ? '관리자' : '일반'}' 로 변경하시겠습니까?`,
+          onConfirm: async () => {
+            try {
+              await updateDoc(doc(db, 'users', uid), { role });
+              showToast('권한이 변경되었습니다.', 'success');
+              await loadUsers();
+            } catch { showToast('오류 발생', 'error'); sel.value = sel.value === 'admin' ? 'user' : 'admin'; }
+          },
+          onCancel: () => { sel.value = sel.value === 'admin' ? 'user' : 'admin'; }
+        });
+      });
+    });
+  }
+
+  // 직원 계정 생성 (B안)
+  document.getElementById('addUserBtn').addEventListener('click', () => {
+    document.getElementById('newUserEmail').value = '';
+    document.getElementById('newUserName').value = '';
+    document.getElementById('addUserAlert').className = 'alert';
+    document.getElementById('addUserModal').classList.add('show');
+  });
+
+  document.getElementById('addUserCancel').addEventListener('click', () => {
+    document.getElementById('addUserModal').classList.remove('show');
+  });
+
+  document.getElementById('addUserSave').addEventListener('click', async () => {
+    const btn   = document.getElementById('addUserSave');
+    const email = document.getElementById('newUserEmail').value.trim();
+    const name  = document.getElementById('newUserName').value.trim();
+    const alertEl = document.getElementById('addUserAlert');
+
+    if (!email) {
+      alertEl.textContent = '이메일을 입력하세요.';
+      alertEl.className = 'alert alert-error show';
+      return;
+    }
+
+    setLoading(btn, true);
+    try {
+      await createUserByAdmin(email);
+      // 이름 업데이트
+      if (name) {
+        const snap = await getDocs(query(collection(db, 'users')));
+        const userDoc = snap.docs.find(d => d.data().email === email.toLowerCase());
+        if (userDoc) {
+          await updateDoc(doc(db, 'users', userDoc.id), { displayName: name });
+        }
+      }
+      showToast(`${email} 계정이 생성되었습니다.`, 'success');
+      document.getElementById('addUserModal').classList.remove('show');
+      await loadUsers();
+    } catch (err) {
+      alertEl.textContent = err.message || '계정 생성 실패';
+      alertEl.className = 'alert alert-error show';
+    } finally {
+      setLoading(btn, false);
+    }
+  });
+
+  await loadUsers();
+</script>
+</body>
+</html>

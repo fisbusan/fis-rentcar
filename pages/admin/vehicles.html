@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>차량 관리 - FIS 차량예약</title>
+  <link rel="stylesheet" href="../../css/main.css">
+  <link rel="stylesheet" href="../../css/admin.css">
+</head>
+<body>
+<div class="admin-layout">
+  <nav class="sidebar">
+    <div class="sidebar-header"><h2>🚗 FIS 차량예약</h2><span>관리자</span></div>
+    <ul class="sidebar-nav">
+      <li><a href="index.html">📊 <span>대시보드</span></a></li>
+      <li><a href="vehicles.html" class="active">🚗 <span>차량 관리</span></a></li>
+      <li><a href="users.html">👥 <span>직원 관리</span></a></li>
+      <li><a href="seed.html">🌱 <span>초기 데이터</span></a></li>
+    </ul>
+    <div class="sidebar-footer"><a href="../dashboard.html">← 일반 화면으로</a></div>
+  </nav>
+
+  <main class="admin-main">
+    <div class="admin-topbar">
+      <h1>차량 관리</h1>
+      <button id="addVehicleBtn" class="btn btn-primary btn-sm">+ 차량 추가</button>
+    </div>
+    <div class="admin-content">
+      <div class="filter-bar">
+        <select id="filterCenter" class="input"><option value="">전체 센터</option></select>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr><th>센터</th><th>번호판</th><th>차종</th><th>연식</th><th>상태</th><th>관리</th></tr>
+          </thead>
+          <tbody id="vehicleTable"><tr><td colspan="6" class="loading">로딩 중...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- 차량 추가/수정 모달 -->
+<div class="admin-modal-overlay" id="vehicleModal">
+  <div class="admin-modal">
+    <h3 id="modalTitle">차량 추가</h3>
+    <input type="hidden" id="vehicleId">
+    <div class="form-group">
+      <label class="label">센터</label>
+      <select id="vCenterId" class="input"></select>
+    </div>
+    <div class="form-group">
+      <label class="label">번호판</label>
+      <input id="vPlate" type="text" class="input" placeholder="예: 12가 3456">
+    </div>
+    <div class="form-group">
+      <label class="label">차종</label>
+      <input id="vType" type="text" class="input" placeholder="예: 그랜저">
+    </div>
+    <div class="form-group">
+      <label class="label">연식</label>
+      <input id="vYear" type="text" class="input" placeholder="예: 2023">
+    </div>
+    <div class="form-group">
+      <label class="label">상태</label>
+      <select id="vStatus" class="input">
+        <option value="active">활성 (운행 가능)</option>
+        <option value="inactive">비활성 (운행 불가)</option>
+      </select>
+    </div>
+    <div id="modalAlert" class="alert"></div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" id="modalCancel">취소</button>
+      <button class="btn btn-primary" id="modalSave">저장</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+  import { requireAdmin } from '../../js/router.js';
+  import { getAllCenters, getAllVehicles, addVehicle, updateVehicle, deleteVehicle } from '../../js/vehicle.js';
+  import { showModal, showToast, setLoading } from '../../js/ui.js';
+
+  await requireAdmin();
+
+  let centers = [];
+  let vehicles = [];
+  let filterCenterId = '';
+
+  centers = await getAllCenters();
+  const filterSelect = document.getElementById('filterCenter');
+  const vCenterSelect = document.getElementById('vCenterId');
+  centers.forEach(c => {
+    [filterSelect, vCenterSelect].forEach(sel => {
+      const o = document.createElement('option'); o.value = c.id; o.textContent = c.name; sel.appendChild(o);
+    });
+  });
+
+  filterSelect.addEventListener('change', () => { filterCenterId = filterSelect.value; render(); });
+
+  async function loadData() {
+    vehicles = await getAllVehicles();
+    render();
+  }
+
+  function render() {
+    const tbody = document.getElementById('vehicleTable');
+    const list = filterCenterId ? vehicles.filter(v => v.centerId === filterCenterId) : vehicles;
+
+    if (!list.length) {
+      tbody.innerHTML = '<tr><td colspan="6" class="empty-state">차량이 없습니다. 차량을 추가해주세요.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = list.map(v => `
+      <tr>
+        <td>${v.centerName || v.centerId}</td>
+        <td><strong>${v.plateNumber || '<span class="text-gray">미등록</span>'}</strong></td>
+        <td>${v.vehicleType || '<span class="text-gray">미등록</span>'}</td>
+        <td>${v.modelYear || '-'}</td>
+        <td>
+          <span class="vehicle-badge ${v.status !== 'active' ? 'inactive' : ''}">
+            ${v.status === 'active' ? '✅ 활성' : '🔴 비활성'}
+          </span>
+        </td>
+        <td class="action-cell">
+          <button class="btn btn-secondary btn-sm edit-btn" data-id="${v.id}">수정</button>
+          <button class="btn btn-danger btn-sm del-btn" data-id="${v.id}">삭제</button>
+        </td>
+      </tr>
+    `).join('');
+
+    tbody.querySelectorAll('.edit-btn').forEach(btn => {
+      btn.addEventListener('click', () => openModal(vehicles.find(v => v.id === btn.dataset.id)));
+    });
+    tbody.querySelectorAll('.del-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        showModal({
+          title: '차량 삭제', message: '이 차량을 삭제하시겠습니까? 기존 예약 데이터는 유지됩니다.',
+          confirmText: '삭제', danger: true,
+          onConfirm: async () => {
+            try { await deleteVehicle(btn.dataset.id); showToast('삭제되었습니다.'); await loadData(); }
+            catch { showToast('오류 발생', 'error'); }
+          }
+        });
+      });
+    });
+  }
+
+  function openModal(vehicle = null) {
+    document.getElementById('modalTitle').textContent = vehicle ? '차량 수정' : '차량 추가';
+    document.getElementById('vehicleId').value = vehicle?.id || '';
+    document.getElementById('vCenterId').value = vehicle?.centerId || (centers[0]?.id || '');
+    document.getElementById('vPlate').value = vehicle?.plateNumber || '';
+    document.getElementById('vType').value = vehicle?.vehicleType || '';
+    document.getElementById('vYear').value = vehicle?.modelYear || '';
+    document.getElementById('vStatus').value = vehicle?.status || 'active';
+    document.getElementById('modalAlert').className = 'alert';
+    document.getElementById('vehicleModal').classList.add('show');
+  }
+
+  function closeModal() { document.getElementById('vehicleModal').classList.remove('show'); }
+
+  document.getElementById('addVehicleBtn').addEventListener('click', () => openModal());
+  document.getElementById('modalCancel').addEventListener('click', closeModal);
+  document.getElementById('vehicleModal').addEventListener('click', (e) => { if (e.target.id === 'vehicleModal') closeModal(); });
+
+  document.getElementById('modalSave').addEventListener('click', async () => {
+    const btn    = document.getElementById('modalSave');
+    const id     = document.getElementById('vehicleId').value;
+    const centerId = document.getElementById('vCenterId').value;
+    const center   = centers.find(c => c.id === centerId);
+    const data = {
+      centerId,
+      centerName: center?.name || '',
+      plateNumber: document.getElementById('vPlate').value.trim(),
+      vehicleType: document.getElementById('vType').value.trim(),
+      modelYear:   document.getElementById('vYear').value.trim(),
+      status:      document.getElementById('vStatus').value
+    };
+
+    const alertEl = document.getElementById('modalAlert');
+    if (!data.plateNumber) {
+      alertEl.textContent = '번호판을 입력하세요.';
+      alertEl.className = 'alert alert-error show';
+      return;
+    }
+
+    setLoading(btn, true);
+    try {
+      if (id) await updateVehicle(id, data);
+      else await addVehicle(data);
+      showToast(id ? '수정되었습니다.' : '추가되었습니다.', 'success');
+      closeModal();
+      await loadData();
+    } catch (err) {
+      alertEl.textContent = err.message || '오류가 발생했습니다.';
+      alertEl.className = 'alert alert-error show';
+    } finally {
+      setLoading(btn, false);
+    }
+  });
+
+  await loadData();
+</script>
+</body>
+</html>

@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>예약하기 - FIS 차량예약</title>
+  <link rel="stylesheet" href="../css/main.css">
+  <link rel="stylesheet" href="../css/dashboard.css">
+</head>
+<body>
+
+<header class="header">
+  <a href="dashboard.html" class="btn btn-secondary btn-sm">← 돌아가기</a>
+  <span class="header-logo" style="margin-left:.5rem;">차량 예약</span>
+  <div class="header-spacer"></div>
+  <button id="logoutBtn" class="btn btn-secondary btn-sm">로그아웃</button>
+</header>
+
+<div class="res-form-card">
+  <h2 class="page-title" style="margin-bottom:1rem;">예약 신청</h2>
+
+  <div id="alertBox" class="alert"></div>
+
+  <!-- 차량 정보 -->
+  <div class="vehicle-info-box" id="vehicleInfoBox">
+    <div class="loading">로딩 중...</div>
+  </div>
+
+  <!-- 예약 폼 -->
+  <form id="resForm">
+    <div class="form-group">
+      <label class="label">날짜</label>
+      <input id="dateInput" type="date" class="input" required>
+    </div>
+
+    <div class="time-row">
+      <div class="form-group">
+        <label class="label">시작 시간</label>
+        <select id="startHour" class="input"></select>
+      </div>
+      <div class="form-group">
+        <label class="label">종료 시간</label>
+        <select id="endHour" class="input"></select>
+      </div>
+    </div>
+
+    <div id="conflictWarn" class="conflict-warn">
+      ⚠️ 해당 시간에 이미 예약이 있습니다. 다른 시간을 선택해주세요.
+    </div>
+
+    <div class="form-group">
+      <label class="label">사용 목적 <span class="text-gray text-xs">(선택)</span></label>
+      <textarea id="purposeInput" class="input" placeholder="예: 고객사 방문, 출장 등" maxlength="200"></textarea>
+    </div>
+
+    <button type="submit" id="submitBtn" class="btn btn-primary btn-block btn-lg">예약 확정</button>
+  </form>
+</div>
+
+<script type="module">
+  import { requireAuth } from '../js/router.js';
+  import { logout, getUserProfile } from '../js/auth.js';
+  import { getVehiclesByCenter, getAllCenters } from '../js/vehicle.js';
+  import { getReservationsByVehicleDate, createReservation } from '../js/reservation.js';
+  import { isOverlapping, formatHour } from '../js/timeslot.js';
+  import { setLoading, showToast, todayStr } from '../js/ui.js';
+  import { db } from '../js/firebase-config.js';
+  import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+  const { user, profile } = await requireAuth();
+  document.getElementById('logoutBtn').addEventListener('click', async () => {
+    await logout(); location.href = 'login.html';
+  });
+
+  const params = new URLSearchParams(location.search);
+  const vehicleId  = params.get('vehicleId');
+  const centerId   = params.get('centerId');
+  const paramDate  = params.get('date');
+  const paramStart = parseInt(params.get('startHour') || '9');
+
+  if (!vehicleId || !centerId) {
+    location.href = 'dashboard.html';
+  }
+
+  function showAlert(msg, type = 'error') {
+    const el = document.getElementById('alertBox');
+    el.textContent = msg;
+    el.className = `alert alert-${type} show`;
+  }
+
+  // 차량 정보 로드
+  const vehicleSnap = await getDoc(doc(db, 'vehicles', vehicleId));
+  const vehicle = vehicleSnap.exists() ? { id: vehicleSnap.id, ...vehicleSnap.data() } : null;
+  const centerSnap = await getDoc(doc(db, 'centers', centerId));
+  const center = centerSnap.exists() ? { id: centerSnap.id, ...centerSnap.data() } : null;
+
+  if (!vehicle || !center) {
+    showAlert('차량 정보를 불러올 수 없습니다.');
+  } else {
+    document.getElementById('vehicleInfoBox').innerHTML = `
+      <div class="plate">${vehicle.plateNumber || '(번호판 미등록)'}</div>
+      <div class="meta">${center.name} 센터 &middot; ${vehicle.vehicleType || '차종 미등록'}</div>
+    `;
+  }
+
+  // 날짜 설정
+  const dateInput = document.getElementById('dateInput');
+  dateInput.min = todayStr();
+  dateInput.value = paramDate || todayStr();
+
+  // 시간 드롭다운 생성
+  const startSelect = document.getElementById('startHour');
+  const endSelect   = document.getElementById('endHour');
+
+  function buildHourOptions(select, from, to, selected) {
+    select.innerHTML = '';
+    for (let h = from; h <= to; h++) {
+      const o = document.createElement('option');
+      o.value = h;
+      o.textContent = formatHour(h);
+      if (h === selected) o.selected = true;
+      select.appendChild(o);
+    }
+  }
+
+  function updateEndOptions() {
+    const s = parseInt(startSelect.value);
+    const prevEnd = parseInt(endSelect.value);
+    buildHourOptions(endSelect, s + 1, 24, prevEnd > s + 1 ? prevEnd : s + 1);
+  }
+
+  buildHourOptions(startSelect, 0, 23, paramStart);
+  updateEndOptions();
+
+  startSelect.addEventListener('change', () => { updateEndOptions(); checkConflict(); });
+  endSelect.addEventListener('change', checkConflict);
+  dateInput.addEventListener('change', checkConflict);
+
+  let existingReservations = [];
+
+  async function loadReservations() {
+    const date = dateInput.value;
+    if (!date || !vehicleId) return;
+    existingReservations = await getReservationsByVehicleDate(vehicleId, date);
+  }
+
+  async function checkConflict() {
+    await loadReservations();
+    const s = parseInt(startSelect.value);
+    const e = parseInt(endSelect.value);
+    const conflict = isOverlapping(existingReservations, s, e);
+    const warn = document.getElementById('conflictWarn');
+    const btn  = document.getElementById('submitBtn');
+    if (conflict) {
+      warn.classList.add('show');
+      btn.disabled = true;
+    } else {
+      warn.classList.remove('show');
+      btn.disabled = false;
+    }
+  }
+
+  await checkConflict();
+
+  // 폼 제출
+  document.getElementById('resForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('submitBtn');
+    const date       = dateInput.value;
+    const startHour  = parseInt(startSelect.value);
+    const endHour    = parseInt(endSelect.value);
+    const purpose    = document.getElementById('purposeInput').value.trim();
+
+    if (!date) return showAlert('날짜를 선택하세요.');
+    if (startHour >= endHour) return showAlert('종료 시간은 시작 시간보다 늦어야 합니다.');
+
+    setLoading(btn, true);
+    try {
+      await createReservation({
+        vehicleId,
+        centerId,
+        userId: user.uid,
+        userEmail: user.email,
+        userName: profile.displayName || user.email.split('@')[0],
+        date,
+        startHour,
+        endHour,
+        purpose,
+        vehicleLabel: vehicle ? `${vehicle.plateNumber} (${vehicle.vehicleType})` : vehicleId,
+        centerName: center ? center.name : centerId
+      });
+      showToast('예약이 완료되었습니다!', 'success');
+      setTimeout(() => location.href = 'my-reservations.html', 1000);
+    } catch (err) {
+      showAlert(err.message || '예약 중 오류가 발생했습니다.');
+    } finally {
+      setLoading(btn, false);
+    }
+  });
+</script>
+</body>
+</html>

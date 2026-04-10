@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>내 예약 - FIS 차량예약</title>
+  <link rel="stylesheet" href="../css/main.css">
+  <link rel="stylesheet" href="../css/dashboard.css">
+</head>
+<body>
+
+<header class="header">
+  <a href="dashboard.html" class="btn btn-secondary btn-sm">← 차량 현황</a>
+  <span class="header-logo" style="margin-left:.5rem;">내 예약</span>
+  <div class="header-spacer"></div>
+  <span class="header-user" id="userEmail"></span>
+  <button id="logoutBtn" class="btn btn-secondary btn-sm">로그아웃</button>
+</header>
+
+<div class="container" style="max-width:680px;">
+  <div class="tabs">
+    <div class="tab active" id="tabUpcoming">예정된 예약</div>
+    <div class="tab" id="tabPast">지난 예약</div>
+  </div>
+
+  <div id="listArea"><div class="loading">로딩 중...</div></div>
+</div>
+
+<script type="module">
+  import { requireAuth } from '../js/router.js';
+  import { logout } from '../js/auth.js';
+  import { getMyReservations, cancelReservation } from '../js/reservation.js';
+  import { showModal, showToast, formatDate, formatTimeRange, todayStr } from '../js/ui.js';
+
+  const { user, profile } = await requireAuth();
+  document.getElementById('userEmail').textContent = profile.displayName || user.email;
+  document.getElementById('logoutBtn').addEventListener('click', async () => {
+    await logout(); location.href = 'login.html';
+  });
+
+  function formatTimeRange(s, e) {
+    return `${String(s).padStart(2,'0')}:00 ~ ${String(e).padStart(2,'0')}:00`;
+  }
+
+  const today = todayStr();
+  let currentTab = 'upcoming';
+  let allReservations = [];
+
+  async function loadData() {
+    document.getElementById('listArea').innerHTML = '<div class="loading">로딩 중...</div>';
+    allReservations = await getMyReservations(user.uid);
+    render();
+  }
+
+  function render() {
+    const area = document.getElementById('listArea');
+    const list = allReservations.filter(r => {
+      if (r.status === 'cancelled') return false;
+      if (currentTab === 'upcoming') return r.date >= today;
+      return r.date < today;
+    });
+
+    if (!list.length) {
+      area.innerHTML = `<div class="empty-state">
+        <div style="font-size:2rem;">${currentTab === 'upcoming' ? '📅' : '📋'}</div>
+        <p>${currentTab === 'upcoming' ? '예정된 예약이 없습니다.' : '지난 예약이 없습니다.'}</p>
+        ${currentTab === 'upcoming' ? '<a href="dashboard.html" class="btn btn-primary" style="margin-top:1rem;">차량 예약하기</a>' : ''}
+      </div>`;
+      return;
+    }
+
+    area.innerHTML = '';
+    list.forEach(r => {
+      const card = document.createElement('div');
+      card.className = 'res-card';
+      const isUpcoming = r.date >= today;
+      card.innerHTML = `
+        <div class="res-card-header">
+          <div class="res-card-title">🚗 ${r.vehicleLabel || r.vehicleId}</div>
+          <span class="badge ${isUpcoming ? 'badge-blue' : 'badge-gray'}">${isUpcoming ? '예정' : '완료'}</span>
+        </div>
+        <div class="res-card-body">
+          <div>📍 ${r.centerName || ''} 센터</div>
+          <div>📅 ${formatDate(r.date)}</div>
+          <div>🕐 ${formatTimeRange(r.startHour, r.endHour)}</div>
+          ${r.purpose ? `<div>📝 ${r.purpose}</div>` : ''}
+        </div>
+        ${isUpcoming ? `<div style="margin-top:.75rem;"><button class="btn btn-danger btn-sm cancel-btn" data-id="${r.id}">예약 취소</button></div>` : ''}
+      `;
+      area.appendChild(card);
+    });
+
+    area.querySelectorAll('.cancel-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.id;
+        showModal({
+          title: '예약 취소',
+          message: '예약을 취소하시겠습니까? 이 작업은 되돌릴 수 없습니다.',
+          confirmText: '취소하기',
+          cancelText: '닫기',
+          danger: true,
+          onConfirm: async () => {
+            try {
+              await cancelReservation(id);
+              showToast('예약이 취소되었습니다.', 'info');
+              await loadData();
+            } catch (err) {
+              showToast('취소 중 오류가 발생했습니다.', 'error');
+            }
+          }
+        });
+      });
+    });
+  }
+
+  document.getElementById('tabUpcoming').addEventListener('click', () => {
+    currentTab = 'upcoming';
+    document.getElementById('tabUpcoming').classList.add('active');
+    document.getElementById('tabPast').classList.remove('active');
+    render();
+  });
+  document.getElementById('tabPast').addEventListener('click', () => {
+    currentTab = 'past';
+    document.getElementById('tabPast').classList.add('active');
+    document.getElementById('tabUpcoming').classList.remove('active');
+    render();
+  });
+
+  await loadData();
+</script>
+</body>
+</html>

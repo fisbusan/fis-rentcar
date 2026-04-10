@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>로그인 - FIS 차량예약</title>
+  <link rel="stylesheet" href="../css/main.css">
+  <link rel="stylesheet" href="../css/auth.css">
+  <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+</head>
+<body>
+<div class="auth-page">
+  <div class="auth-card">
+    <div class="auth-logo">
+      <h1>🚗 FIS 차량예약</h1>
+      <p>@fis.kr 이메일로 로그인하세요</p>
+    </div>
+
+    <div id="alertBox" class="alert"></div>
+
+    <!-- Step 1: 이메일 입력 -->
+    <div id="emailSection" class="email-section">
+      <div class="form-group">
+        <label class="label">이메일 주소</label>
+        <input id="emailInput" type="email" class="input" placeholder="example@fis.kr" autocomplete="email">
+        <p class="domain-hint">@fis.kr 이메일만 사용 가능합니다</p>
+      </div>
+      <button id="sendOtpBtn" class="btn btn-primary btn-block btn-lg">인증번호 발송</button>
+    </div>
+
+    <!-- Step 2: OTP 입력 -->
+    <div id="otpSection" class="otp-section">
+      <div class="otp-info">
+        <strong>📧 이메일을 확인하세요</strong>
+        <span id="otpEmailDisplay"></span>으로 6자리 인증번호를 발송했습니다.<br>
+        <small style="color:#3b82f6;">유효시간: 10분</small>
+      </div>
+      <div class="form-group">
+        <label class="label">인증번호 6자리</label>
+        <input id="otpInput" type="text" class="input otp-input" placeholder="000000"
+               maxlength="6" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code">
+      </div>
+      <button id="verifyBtn" class="btn btn-primary btn-block btn-lg">로그인</button>
+      <div class="text-center mt-4">
+        <button id="resendBtn" class="resend-btn">인증번호 재발송</button>
+        &nbsp;·&nbsp;
+        <button id="backBtn" class="resend-btn">이메일 다시 입력</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+  import { redirectIfLoggedIn, requireAuth } from '../js/router.js';
+  import { sendOTP, verifyOTPAndLogin, validateDomain } from '../js/auth.js';
+  import { emailjsConfig } from '../js/firebase-config.js';
+  import { setLoading, showToast } from '../js/ui.js';
+
+  emailjs.init(emailjsConfig.publicKey);
+
+  await redirectIfLoggedIn();
+
+  const emailSection = document.getElementById('emailSection');
+  const otpSection   = document.getElementById('otpSection');
+  const emailInput   = document.getElementById('emailInput');
+  const otpInput     = document.getElementById('otpInput');
+  const sendOtpBtn   = document.getElementById('sendOtpBtn');
+  const verifyBtn    = document.getElementById('verifyBtn');
+  const resendBtn    = document.getElementById('resendBtn');
+  const backBtn      = document.getElementById('backBtn');
+  const alertBox     = document.getElementById('alertBox');
+  const otpEmailDisp = document.getElementById('otpEmailDisplay');
+
+  function showAlert(msg, type = 'error') {
+    alertBox.textContent = msg;
+    alertBox.className = `alert alert-${type} show`;
+  }
+  function hideAlert() {
+    alertBox.className = 'alert';
+  }
+
+  function showOTPStep(email) {
+    emailSection.classList.add('hidden');
+    otpSection.classList.add('show');
+    otpEmailDisp.textContent = email;
+    otpInput.value = '';
+    otpInput.focus();
+    hideAlert();
+  }
+
+  function showEmailStep() {
+    otpSection.classList.remove('show');
+    emailSection.classList.remove('hidden');
+    hideAlert();
+  }
+
+  // 이메일 입력 후 Enter
+  emailInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendOtpBtn.click(); });
+  // OTP 입력 후 Enter
+  otpInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') verifyBtn.click(); });
+  // 숫자만 입력
+  otpInput.addEventListener('input', () => {
+    otpInput.value = otpInput.value.replace(/\D/g, '');
+  });
+
+  sendOtpBtn.addEventListener('click', async () => {
+    const email = emailInput.value.trim();
+    if (!email) return showAlert('이메일을 입력하세요.');
+    if (!validateDomain(email)) return showAlert('@fis.kr 이메일만 사용 가능합니다.');
+
+    setLoading(sendOtpBtn, true);
+    hideAlert();
+    try {
+      await sendOTP(email);
+      showOTPStep(email);
+      showAlert('인증번호를 발송했습니다. 이메일을 확인해주세요.', 'success');
+    } catch (err) {
+      showAlert(err.message || '발송 중 오류가 발생했습니다.');
+    } finally {
+      setLoading(sendOtpBtn, false);
+    }
+  });
+
+  verifyBtn.addEventListener('click', async () => {
+    const email = emailInput.value.trim();
+    const otp   = otpInput.value.trim();
+    if (otp.length !== 6) return showAlert('6자리 인증번호를 입력하세요.');
+
+    setLoading(verifyBtn, true);
+    hideAlert();
+    try {
+      await verifyOTPAndLogin(email, otp);
+      location.href = '../pages/dashboard.html';
+    } catch (err) {
+      showAlert(err.message || '인증 실패. 다시 시도해주세요.');
+    } finally {
+      setLoading(verifyBtn, false);
+    }
+  });
+
+  resendBtn.addEventListener('click', async () => {
+    const email = emailInput.value.trim();
+    setLoading(resendBtn, true);
+    try {
+      await sendOTP(email);
+      showAlert('인증번호를 재발송했습니다.', 'info');
+    } catch (err) {
+      showAlert(err.message || '재발송 실패');
+    } finally {
+      setLoading(resendBtn, false);
+    }
+  });
+
+  backBtn.addEventListener('click', () => {
+    showEmailStep();
+    emailInput.focus();
+  });
+</script>
+</body>
+</html>

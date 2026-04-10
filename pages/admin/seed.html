@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>초기 데이터 - FIS 차량예약</title>
+  <link rel="stylesheet" href="../../css/main.css">
+  <link rel="stylesheet" href="../../css/admin.css">
+</head>
+<body>
+<div class="admin-layout">
+  <nav class="sidebar">
+    <div class="sidebar-header"><h2>🚗 FIS 차량예약</h2><span>관리자</span></div>
+    <ul class="sidebar-nav">
+      <li><a href="index.html">📊 <span>대시보드</span></a></li>
+      <li><a href="vehicles.html">🚗 <span>차량 관리</span></a></li>
+      <li><a href="users.html">👥 <span>직원 관리</span></a></li>
+      <li><a href="seed.html" class="active">🌱 <span>초기 데이터</span></a></li>
+    </ul>
+    <div class="sidebar-footer"><a href="../dashboard.html">← 일반 화면으로</a></div>
+  </nav>
+
+  <main class="admin-main">
+    <div class="admin-topbar"><h1>초기 데이터 생성</h1></div>
+    <div class="admin-content">
+      <div class="card" style="max-width:560px;">
+        <h2 class="font-semibold mb-4">🌱 초기 센터 및 차량 데이터 생성</h2>
+        <p class="text-sm text-gray mb-4">
+          최초 1회만 실행하세요. 아래 데이터가 생성됩니다:
+        </p>
+        <ul class="text-sm" style="list-style:disc;padding-left:1.25rem;line-height:2;color:var(--gray-700);">
+          <li>센터 5개: 대전, 대구, 광주, 강릉, 부산</li>
+          <li>각 센터 차량 2대 (총 10대 플레이스홀더)</li>
+          <li>차량 번호판/차종은 <a href="vehicles.html">차량 관리</a>에서 등록하세요</li>
+        </ul>
+
+        <div id="alertBox" class="alert mt-4"></div>
+
+        <div id="progressLog" class="mt-4" style="display:none;background:var(--gray-900);color:#4ade80;
+             font-family:monospace;font-size:.8rem;padding:1rem;border-radius:var(--radius);
+             max-height:200px;overflow-y:auto;line-height:1.6;"></div>
+
+        <div class="flex gap-2 mt-4">
+          <button id="seedBtn" class="btn btn-success btn-lg">초기 데이터 생성</button>
+          <a href="vehicles.html" class="btn btn-secondary btn-lg">차량 관리로 이동</a>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script type="module">
+  import { requireAdmin } from '../../js/router.js';
+  import { seedData } from '../../js/seed.js';
+  import { setLoading } from '../../js/ui.js';
+
+  await requireAdmin();
+
+  const seedBtn    = document.getElementById('seedBtn');
+  const alertBox   = document.getElementById('alertBox');
+  const progressEl = document.getElementById('progressLog');
+
+  function showAlert(msg, type = 'error') {
+    alertBox.textContent = msg;
+    alertBox.className = `alert alert-${type} show`;
+  }
+
+  function appendLog(msg) {
+    progressEl.style.display = 'block';
+    progressEl.textContent += '> ' + msg + '\n';
+    progressEl.scrollTop = progressEl.scrollHeight;
+  }
+
+  seedBtn.addEventListener('click', async () => {
+    progressEl.textContent = '';
+    progressEl.style.display = 'none';
+    alertBox.className = 'alert';
+    setLoading(seedBtn, true);
+
+    try {
+      await seedData((msg) => appendLog(msg));
+      showAlert('✅ 초기 데이터 생성 완료! 이제 차량 관리에서 번호판과 차종을 입력하세요.', 'success');
+    } catch (err) {
+      showAlert(err.message || '오류가 발생했습니다.', 'error');
+    } finally {
+      setLoading(seedBtn, false);
+    }
+  });
+</script>
+</body>
+</html>

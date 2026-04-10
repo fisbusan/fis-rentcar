@@ -1,0 +1,89 @@
+.auth-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%);
+  padding: 1rem;
+}
+
+.auth-card {
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 10px 25px rgba(0,0,0,.1);
+  padding: 2.5rem;
+  width: 100%;
+  max-width: 420px;
+}
+
+.auth-logo {
+  text-align: center;
+  margin-bottom: 2rem;
+}
+.auth-logo h1 {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--primary);
+  letter-spacing: -0.02em;
+}
+.auth-logo p {
+  font-size: .875rem;
+  color: var(--gray-500);
+  margin-top: .375rem;
+}
+
+.auth-divider {
+  text-align: center;
+  font-size: .75rem;
+  color: var(--gray-400);
+  margin: 1.5rem 0;
+}
+
+.auth-footer {
+  text-align: center;
+  font-size: .875rem;
+  color: var(--gray-500);
+  margin-top: 1.5rem;
+}
+
+/* OTP 입력 */
+.otp-section { display: none; }
+.otp-section.show { display: block; }
+.email-section { display: block; }
+.email-section.hidden { display: none; }
+
+.otp-info {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: var(--radius-sm);
+  padding: .75rem 1rem;
+  font-size: .875rem;
+  color: #1d4ed8;
+  margin-bottom: 1rem;
+}
+.otp-info strong { display: block; margin-bottom: .25rem; }
+
+.otp-input {
+  letter-spacing: .5rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+  text-align: center;
+  padding: .75rem;
+}
+
+.resend-btn {
+  background: none;
+  border: none;
+  color: var(--primary);
+  font-size: .875rem;
+  cursor: pointer;
+  text-decoration: underline;
+  padding: 0;
+}
+.resend-btn:disabled { color: var(--gray-400); text-decoration: none; cursor: not-allowed; }
+
+.domain-hint {
+  font-size: .75rem;
+  color: var(--gray-400);
+  margin-top: .375rem;
+}

@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>관리자 대시보드 - FIS 차량예약</title>
+  <link rel="stylesheet" href="../../css/main.css">
+  <link rel="stylesheet" href="../../css/admin.css">
+</head>
+<body>
+<div class="admin-layout">
+
+  <!-- 사이드바 -->
+  <nav class="sidebar">
+    <div class="sidebar-header">
+      <h2>🚗 FIS 차량예약</h2>
+      <span>관리자</span>
+    </div>
+    <ul class="sidebar-nav">
+      <li><a href="index.html" class="active">📊 <span>대시보드</span></a></li>
+      <li><a href="vehicles.html">🚗 <span>차량 관리</span></a></li>
+      <li><a href="users.html">👥 <span>직원 관리</span></a></li>
+      <li><a href="seed.html">🌱 <span>초기 데이터</span></a></li>
+    </ul>
+    <div class="sidebar-footer">
+      <a href="../dashboard.html">← 일반 화면으로</a>
+    </div>
+  </nav>
+
+  <main class="admin-main">
+    <div class="admin-topbar">
+      <h1>전체 예약 현황</h1>
+      <button id="logoutBtn" class="btn btn-secondary btn-sm">로그아웃</button>
+    </div>
+    <div class="admin-content">
+
+      <!-- 통계 -->
+      <div class="stats-row" id="statsRow">
+        <div class="stat-card"><div class="stat-value" id="statTotal">-</div><div class="stat-label">전체 예약</div></div>
+        <div class="stat-card"><div class="stat-value" id="statToday">-</div><div class="stat-label">오늘 예약</div></div>
+        <div class="stat-card"><div class="stat-value" id="statUpcoming">-</div><div class="stat-label">예정된 예약</div></div>
+      </div>
+
+      <!-- 필터 -->
+      <div class="filter-bar">
+        <select id="filterCenter" class="input"><option value="">전체 센터</option></select>
+        <input id="filterDate" type="date" class="input" placeholder="날짜 필터">
+        <button id="filterReset" class="btn btn-secondary btn-sm">초기화</button>
+      </div>
+
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>날짜</th><th>시간</th><th>센터</th><th>차량</th><th>예약자</th><th>목적</th><th>상태</th><th>관리</th>
+            </tr>
+          </thead>
+          <tbody id="reservationTable">
+            <tr><td colspan="8" class="loading">로딩 중...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<script type="module">
+  import { requireAdmin } from '../../js/router.js';
+  import { logout } from '../../js/auth.js';
+  import { getAllReservations, cancelReservation } from '../../js/reservation.js';
+  import { getAllCenters } from '../../js/vehicle.js';
+  import { showModal, showToast, todayStr, formatDate } from '../../js/ui.js';
+
+  await requireAdmin();
+  document.getElementById('logoutBtn').addEventListener('click', async () => {
+    await logout(); location.href = '../login.html';
+  });
+
+  const today = todayStr();
+  let allRes = [];
+  let centers = [];
+
+  // 센터 목록
+  centers = await getAllCenters();
+  const filterCenter = document.getElementById('filterCenter');
+  centers.forEach(c => {
+    const o = document.createElement('option'); o.value = c.id; o.textContent = c.name; filterCenter.appendChild(o);
+  });
+
+  async function loadData() {
+    allRes = await getAllReservations();
+    const active = allRes.filter(r => r.status !== 'cancelled');
+    document.getElementById('statTotal').textContent = active.length;
+    document.getElementById('statToday').textContent = active.filter(r => r.date === today).length;
+    document.getElementById('statUpcoming').textContent = active.filter(r => r.date >= today).length;
+    render();
+  }
+
+  function formatTime(s, e) {
+    return `${String(s).padStart(2,'0')}:00~${String(e).padStart(2,'0')}:00`;
+  }
+
+  function render() {
+    const centerId = filterCenter.value;
+    const dateVal  = document.getElementById('filterDate').value;
+
+    let list = allRes.filter(r => {
+      if (centerId && r.centerId !== centerId) return false;
+      if (dateVal && r.date !== dateVal) return false;
+      return true;
+    });
+
+    const tbody = document.getElementById('reservationTable');
+    if (!list.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="empty-state">예약 내역이 없습니다.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = list.map(r => `
+      <tr>
+        <td>${r.date}</td>
+        <td>${formatTime(r.startHour, r.endHour)}</td>
+        <td>${r.centerName || '-'}</td>
+        <td>${r.vehicleLabel || '-'}</td>
+        <td style="font-size:.8rem;">${r.userEmail || '-'}</td>
+        <td style="font-size:.8rem;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${r.purpose || '-'}</td>
+        <td><span class="badge ${r.status === 'confirmed' ? 'badge-blue' : 'badge-danger'}">${r.status === 'confirmed' ? '확정' : '취소됨'}</span></td>
+        <td>
+          ${r.status === 'confirmed' ? `<button class="btn btn-danger btn-sm cancel-btn" data-id="${r.id}">취소</button>` : '-'}
+        </td>
+      </tr>
+    `).join('');
+
+    tbody.querySelectorAll('.cancel-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        showModal({
+          title: '예약 강제 취소',
+          message: '이 예약을 강제 취소하시겠습니까?',
+          confirmText: '취소하기',
+          danger: true,
+          onConfirm: async () => {
+            try {
+              await cancelReservation(btn.dataset.id);
+              showToast('취소되었습니다.', 'info');
+              await loadData();
+            } catch { showToast('오류 발생', 'error'); }
+          }
+        });
+      });
+    });
+  }
+
+  filterCenter.addEventListener('change', render);
+  document.getElementById('filterDate').addEventListener('change', render);
+  document.getElementById('filterReset').addEventListener('click', () => {
+    filterCenter.value = '';
+    document.getElementById('filterDate').value = '';
+    render();
+  });
+
+  await loadData();
+</script>
+</body>
+</html>

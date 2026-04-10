@@ -1,0 +1,241 @@
+/* Dashboard controls */
+.dashboard-controls {
+  background: white;
+  border-bottom: 1px solid var(--gray-200);
+  padding: .75rem 1.5rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.center-select { min-width: 140px; max-width: 200px; }
+
+/* Date navigator */
+.date-nav {
+  background: white;
+  border-bottom: 1px solid var(--gray-200);
+  padding: .625rem 1.5rem;
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+}
+.date-nav-btn {
+  background: none;
+  border: 1px solid var(--gray-300);
+  border-radius: var(--radius-sm);
+  padding: .25rem .75rem;
+  cursor: pointer;
+  font-size: .875rem;
+  color: var(--gray-600);
+  transition: all .15s;
+}
+.date-nav-btn:hover { background: var(--gray-50); }
+.date-display {
+  font-weight: 600;
+  font-size: .9rem;
+  min-width: 220px;
+  text-align: center;
+  color: var(--gray-800);
+}
+.today-btn {
+  font-size: .75rem;
+  padding: .2rem .6rem;
+  background: var(--primary);
+  color: white;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background .15s;
+}
+.today-btn:hover { background: var(--primary-dark); }
+
+/* Timeslot grid */
+.timeslot-wrap {
+  padding: 1rem 1.5rem;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.timeslot-grid {
+  min-width: 900px;
+}
+
+.grid-head {
+  display: flex;
+  margin-bottom: .25rem;
+  align-items: flex-end;
+}
+.vehicle-col-label {
+  width: 170px;
+  flex-shrink: 0;
+  font-size: .7rem;
+  color: var(--gray-400);
+  padding-bottom: .25rem;
+}
+.hours-labels {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+}
+.hour-label-cell {
+  flex: 1;
+  min-width: 34px;
+  text-align: center;
+  font-size: .65rem;
+  color: var(--gray-500);
+  font-weight: 600;
+}
+
+.vehicle-row {
+  display: flex;
+  align-items: center;
+  margin-bottom: .375rem;
+}
+.vehicle-meta {
+  width: 170px;
+  flex-shrink: 0;
+  padding-right: .75rem;
+}
+.vehicle-plate {
+  font-weight: 700;
+  font-size: .875rem;
+  color: var(--gray-800);
+}
+.vehicle-type {
+  font-size: .7rem;
+  color: var(--gray-500);
+  margin-top: .1rem;
+}
+.vehicle-status-inactive .vehicle-plate { color: var(--gray-400); }
+
+.slots-row {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+}
+.slot {
+  flex: 1;
+  min-width: 34px;
+  height: 46px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all .12s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: .6rem;
+  font-weight: 600;
+  user-select: none;
+  position: relative;
+}
+.slot[data-status="available"] {
+  background: var(--slot-available);
+  border-color: #d1d5db;
+}
+.slot[data-status="available"]:hover {
+  background: #bfdbfe;
+  border-color: var(--primary);
+  transform: scaleY(1.05);
+}
+.slot[data-status="booked"] {
+  background: var(--slot-booked);
+  border-color: #fca5a5;
+  cursor: not-allowed;
+}
+.slot[data-status="mine"] {
+  background: var(--slot-mine);
+  border-color: #60a5fa;
+  cursor: pointer;
+}
+.slot[data-status="mine"]:hover {
+  background: #93c5fd;
+}
+.slot[data-status="past"] {
+  background: var(--slot-past);
+  border-color: #e5e7eb;
+  cursor: not-allowed;
+  opacity: .5;
+}
+.slot[data-status="inactive"] {
+  background: #fef3c7;
+  border-color: #fde68a;
+  cursor: not-allowed;
+}
+
+/* Legend */
+.legend {
+  display: flex;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+  padding: .625rem 1.5rem;
+  background: white;
+  border-top: 1px solid var(--gray-200);
+  font-size: .75rem;
+  color: var(--gray-600);
+}
+.legend-item { display: flex; align-items: center; gap: .375rem; }
+.legend-box {
+  width: 18px; height: 18px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  flex-shrink: 0;
+}
+.lb-available { background: var(--slot-available); border-color: #d1d5db; }
+.lb-booked { background: var(--slot-booked); border-color: #fca5a5; }
+.lb-mine { background: var(--slot-mine); border-color: #60a5fa; }
+.lb-past { background: var(--slot-past); border-color: #e5e7eb; opacity: .5; }
+
+/* No vehicles */
+.no-vehicles {
+  text-align: center;
+  padding: 4rem 2rem;
+  color: var(--gray-400);
+}
+
+/* Reservation card */
+.res-card {
+  background: white;
+  border: 1px solid var(--gray-200);
+  border-radius: var(--radius);
+  padding: 1rem 1.25rem;
+  margin-bottom: .75rem;
+  transition: box-shadow .15s;
+}
+.res-card:hover { box-shadow: var(--shadow); }
+.res-card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: .5rem; }
+.res-card-title { font-weight: 600; font-size: .9rem; }
+.res-card-body { font-size: .8rem; color: var(--gray-600); line-height: 1.6; }
+
+/* Reservation form */
+.res-form-card {
+  background: white;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 1.5rem;
+  max-width: 520px;
+  margin: 1.5rem auto;
+}
+.vehicle-info-box {
+  background: var(--gray-50);
+  border: 1px solid var(--gray-200);
+  border-radius: var(--radius-sm);
+  padding: 1rem;
+  margin-bottom: 1.25rem;
+}
+.vehicle-info-box .plate { font-size: 1.25rem; font-weight: 700; color: var(--gray-800); }
+.vehicle-info-box .meta { font-size: .8rem; color: var(--gray-500); margin-top: .25rem; }
+
+.conflict-warn {
+  display: none;
+  background: #fee2e2;
+  border: 1px solid #fca5a5;
+  color: #b91c1c;
+  padding: .5rem .75rem;
+  border-radius: var(--radius-sm);
+  font-size: .8rem;
+  margin-top: .5rem;
+}
+.conflict-warn.show { display: block; }
+
+.time-row { display: flex; gap: .75rem; }
+.time-row .form-group { flex: 1; }

@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FIS 차량예약</title>
+  <script>
+    // GitHub Pages 404 리다이렉트 처리
+    const redirect = sessionStorage.getItem('__redirect');
+    if (redirect) {
+      sessionStorage.removeItem('__redirect');
+      history.replaceState(null, '', redirect);
+    }
+    location.replace('./pages/login.html');
+  </script>
+</head>
+<body></body>
+</html>
